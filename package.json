@@ -1,0 +1,16 @@
+{
+  "name": "glpi-ai-assistant",
+  "version": "3.12.0",
+  "description": "Assistente de IA local (Ollama) para escrever acompanhamentos de chamados no GLPI, via userscript do Tampermonkey.",
+  "private": true,
+  "scripts": {
+    "test": "node tests/run-all.js",
+    "check": "node --check src/glpi-ai-assistant.user.js"
+  },
+  "keywords": ["glpi", "helpdesk", "ollama", "ia", "tampermonkey", "userscript", "service-desk"],
+  "author": "vinigoezz",
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}
