@@ -2,7 +2,7 @@
 
 **Assistente de IA para o Help Desk que transforma anotações rápidas em acompanhamentos completos e profissionais no GLPI, com a IA rodando localmente no computador do técnico.**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-3.12.0-5b2be0)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-3.13.0-5b2be0)
 ![GLPI](https://img.shields.io/badge/GLPI-10.x-0b6ec5)
 ![IA local](https://img.shields.io/badge/IA-Ollama%20%2B%20Gemma%203-222)
 ![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-00485b)
@@ -106,6 +106,7 @@ O que antes levava de 30 a 60 minutos de digitação passa a levar poucos minuto
 - **Fila automática**: chamados abertos atribuídos ao técnico, com **🔄 Atualizar fila** (novos entram no topo; resolvidos saem).
 - **Gerar um a um ou todos**: **✨ Gerar** por linha ou **✨ Gerar todos (N)**, que só processa os pendentes.
 - **⏹ Parar geração**: interrompe na hora, sem perder o que já foi gerado.
+- **🧹 Limpar**: apaga o rascunho e o texto final de um chamado, ou de todos com **🧹 Limpar todos** (com confirmação). Os chamados continuam na lista.
 - **⧉ Repetir último**: publica o último acompanhamento de novo, sem IA, para chamados repetitivos.
 - **Seleção de publicação**: caixa **Publicar** por chamado e **Publicar (todos)**, com confirmação antes de enviar.
 - **Selos de controle**: 🆕 Novo na fila · ✨ Texto gerado · ⚠ Rascunho mudou · ✔ Já atualizado hoje · ⚠ Saiu da sua fila.
@@ -216,7 +217,7 @@ Para continuar de onde parou, clique em **↪ Puxar último acompanhamento**, es
 1. Clique em **📋 Lote IA**. A fila carrega sozinha; use **🔄 Atualizar fila** para buscar mudanças.
 2. Escreva o rascunho só nos chamados que avançaram. Use **↪ último** para dar continuidade ou **⧉ repetir último** para republicar o anterior sem IA.
 3. Clique em **✨ Gerar todos (N)** ou em **✨ Gerar** em uma linha. **⏹ Parar geração** interrompe a qualquer momento.
-4. Revise e edite os textos na tabela. Desmarque **Publicar** no que não quiser enviar.
+4. Revise e edite os textos na tabela. Desmarque **Publicar** no que não quiser enviar. Para recomeçar, use **🧹 Limpar** na linha ou **🧹 Limpar todos**.
 5. Clique em **📤 Publicar selecionados (N)** e confirme.
 
 ### Opções de texto

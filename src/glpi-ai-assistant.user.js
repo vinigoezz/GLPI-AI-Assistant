@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GLPI AI Assistant – acompanhamentos com IA local (Ollama)
 // @namespace    https://github.com/vinigoezz/GLPI-AI-Assistant
-// @version      3.12.0
+// @version      3.13.0
 // @license      MIT
 // @description  Botão "✨ Melhorar texto" em cada chamado + painel "📋 Lote IA" para atualizar vários chamados de uma vez. IA roda no seu PC (Ollama). Não usa a API do GLPI.
 // @author       vinigoezz
@@ -737,6 +737,7 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
     refs.btnCarregar = el('button', { type: 'button', textContent: '🔄 Atualizar fila', title: 'Sincroniza com os chamados abertos atribuídos a você no GLPI' });
     refs.btnAdd = el('button', { type: 'button', textContent: '+ Adicionar' });
     refs.btnGerar = el('button', { type: 'button', className: 'gia-prim', textContent: '✨ Gerar todos (0)', title: 'Gera os textos de todos os chamados com rascunho que ainda não foram gerados' });
+    refs.btnLimparTodos = el('button', { type: 'button', textContent: '🧹 Limpar todos', title: 'Apaga os rascunhos e textos finais de todos os chamados da fila' });
     refs.btnParar = el('button', { type: 'button', className: 'gia-parar', textContent: '⏹ Parar geração', title: 'Interrompe a geração dos textos' });
     refs.btnParar.style.display = 'none';
     refs.btnPuxarTodos = el('button', { type: 'button', textContent: '↪ Puxar último em todos', title: 'Preenche os rascunhos vazios com o último acompanhamento de cada chamado' });
@@ -779,7 +780,7 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
           refs.resumo, rotuloOcultar,
           refs.btnCarregar, refs.novoId, refs.btnAdd, refs.btnFechar),
         el('div', { id: 'gia-corpo' }, tabela),
-        el('footer', {}, refs.msg, refs.btnPuxarTodos, refs.tom, refs.tam, rotuloPrivado, refs.btnGerar, refs.btnParar, refs.btnPublicar)));
+        el('footer', {}, refs.msg, refs.btnLimparTodos, refs.btnPuxarTodos, refs.tom, refs.tam, rotuloPrivado, refs.btnGerar, refs.btnParar, refs.btnPublicar)));
 
     painel.addEventListener('click', (e) => { if (e.target === painel && !ocupadoLote) fecharPainel(); });
     refs.btnFechar.addEventListener('click', () => { if (!ocupadoLote) fecharPainel(); });
@@ -790,6 +791,7 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
     refs.btnGerar.addEventListener('click', gerarTodos);
     refs.btnPuxarTodos.addEventListener('click', puxarTodos);
     refs.btnParar.addEventListener('click', pararGeracao);
+    refs.btnLimparTodos.addEventListener('click', limparTodos);
     refs.btnPublicar.addEventListener('click', publicarTodos);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && painel.style.display !== 'none' && !ocupadoLote) fecharPainel(); });
 
@@ -798,7 +800,7 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
     sincronizarFila(true);
   }
 
-  function fecharPainel() { if (painel) painel.style.display = 'none'; desarmarPublicar(); }
+  function fecharPainel() { if (painel) painel.style.display = 'none'; desarmarPublicar(); desarmarLimpar(); }
 
   function msg(texto, tipo) { setStatus(refs.msg, texto, tipo); }
 
@@ -858,13 +860,15 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
       const chk = el('input', { type: 'checkbox', checked: !!l.publicar && !!(l.resultado || '').trim(), disabled: !(l.resultado || '').trim() });
       const rotuloPub = el('label', { className: 'gia-pub', title: 'Marque para publicar este chamado' }, chk, ' Publicar');
       chk.addEventListener('change', () => { l.publicar = chk.checked; salvarLote(); desarmarPublicar(); });
+      const btnLimpar = el('button', { type: 'button', className: 'gia-linha', textContent: '🧹 Limpar', title: 'Apaga o rascunho e o texto final deste chamado' });
+      btnLimpar.addEventListener('click', () => { if (!ocupadoLote) limparLinha(l, true); });
       const btnGerar = el('button', { type: 'button', className: 'gia-linha', title: 'Gerar o texto só deste chamado' });
       btnGerar.addEventListener('click', () => gerarUma(l));
       const seloGerado = el('span', { className: 'gia-selo' });
-      l._ui = { rascunho, resultado, status, chk, btnGerar, seloGerado };
+      l._ui = { rascunho, resultado, status, chk, btnGerar, seloGerado, btnLimpar };
       const c2 = el('td', {}, rascunho); c2.style.width = '34%';
       const c3 = el('td', {}, resultado); c3.style.width = '40%';
-      const c4 = el('td', {}, rotuloPub, el('div', {}, seloGerado), status, el('div', {}, btnGerar), el('div', {}, remover)); c4.style.width = '150px';
+      const c4 = el('td', {}, rotuloPub, el('div', {}, seloGerado), status, el('div', {}, btnGerar), el('div', {}, btnLimpar), el('div', {}, remover)); c4.style.width = '150px';
       const celula1 = el('td', {}, link, el('div', { className: 'gia-tit', textContent: l.titulo || '' }));
       const tr = el('tr', {});
       if (l.novo) celula1.append(el('div', {}, el('span', { className: 'gia-selo novo', textContent: '🆕 Novo na fila' })));
@@ -910,7 +914,8 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
 
   function travar(sim) {
     ocupadoLote = sim;
-    [refs.btnCarregar, refs.btnAdd, refs.btnGerar, refs.btnPublicar, refs.btnPuxarTodos].forEach((b) => { b.disabled = sim; });
+    [refs.btnCarregar, refs.btnAdd, refs.btnGerar, refs.btnPublicar, refs.btnPuxarTodos, refs.btnLimparTodos].forEach((b) => { b.disabled = sim; });
+    linhas.forEach((l) => { if (l._ui && l._ui.btnLimpar) l._ui.btnLimpar.disabled = sim; });
     linhas.forEach(atualizarSeloGerado);
     refs.tbody.querySelectorAll('tr.gia-removido button').forEach((b) => { b.disabled = sim; });
   }
@@ -1110,6 +1115,43 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
       setStatus(l._ui.status, '✖ ' + e.message, 'erro');
       return false;
     }
+  }
+
+  // ---------- Limpar caixas de texto ----------
+  const temTexto = (l) => !!((l.rascunho || '').trim() || (l.resultado || '').trim());
+
+  function limparLinha(l, avisar) {
+    l.rascunho = ''; l.resultado = ''; l.rascunhoGerado = ''; l.publicar = false;
+    if (l._ui) {
+      l._ui.rascunho.value = ''; l._ui.resultado.value = '';
+      l._ui.chk.checked = false; l._ui.chk.disabled = true;
+      setStatus(l._ui.status, avisar ? '🧹 limpo' : '');
+      atualizarSeloGerado(l);
+    }
+    salvarLote(); atualizarContadores(); desarmarPublicar(); desarmarLimpar();
+    if (avisar) msg('#' + l.id + ': rascunho e texto final apagados.', 'ok');
+  }
+
+  let limparArmado = false;
+  function desarmarLimpar() {
+    limparArmado = false;
+    if (refs.btnLimparTodos) { refs.btnLimparTodos.textContent = '🧹 Limpar todos'; refs.btnLimparTodos.className = ''; }
+  }
+
+  function limparTodos() {
+    if (ocupadoLote) return;
+    const alvo = linhas.filter(temTexto);
+    if (!alvo.length) { msg('Não há textos para limpar.', 'aviso'); return; }
+    if (!limparArmado) {
+      limparArmado = true;
+      refs.btnLimparTodos.textContent = `Confirmar: apagar textos de ${alvo.length} chamado(s)`;
+      refs.btnLimparTodos.className = 'gia-perigo';
+      msg('Isso apaga os rascunhos e textos finais da fila (os chamados continuam na lista). Clique de novo para confirmar.', 'aviso');
+      return;
+    }
+    alvo.forEach((l) => limparLinha(l, false));
+    desarmarLimpar();
+    msg(`🧹 Textos de ${alvo.length} chamado(s) apagados.`, 'ok');
   }
 
   // Publica de novo o último acompanhamento, sem IA (chamados repetitivos)

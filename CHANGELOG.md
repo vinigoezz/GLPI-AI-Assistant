@@ -2,6 +2,10 @@
 
 Todas as mudanças relevantes do projeto.
 
+## [3.13.0]
+### Adicionado
+- **🧹 Limpar** por chamado e **🧹 Limpar todos** (com confirmação) para apagar rascunhos e textos finais do painel em lote.
+
 ## [3.12.0]
 ### Adicionado
 - Botão **⏹ Parar geração** no painel em lote: interrompe a IA na hora, mantendo os textos já gerados.
