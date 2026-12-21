@@ -2,7 +2,7 @@
 
 **Assistente de IA para o Help Desk que transforma anotações rápidas em acompanhamentos completos e profissionais no GLPI, com a IA rodando localmente no computador do técnico.**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-3.13.0-5b2be0)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-3.14.0-5b2be0)
 ![GLPI](https://img.shields.io/badge/GLPI-10.x-0b6ec5)
 ![IA local](https://img.shields.io/badge/IA-Ollama%20%2B%20Gemma%203-222)
 ![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-00485b)
@@ -97,7 +97,7 @@ O que antes levava de 30 a 60 minutos de digitação passa a levar poucos minuto
 ## Funcionalidades
 
 ### No chamado
-- **✨ Melhorar texto**: reescreve o rascunho do editor de Acompanhamento, Tarefa ou Solução (atalho **Ctrl+Shift+M**).
+- **✨ Melhorar texto**: reescreve o rascunho do editor de Acompanhamento, Tarefa ou Solução (atalho **Ctrl+Shift+M**). O texto aparece enquanto a IA escreve, com contador de segundos; clicar de novo (**⏹ Parar**) interrompe e mantém o rascunho.
 - **↪ Puxar último acompanhamento**: cola o registro anterior (`Anterior: … / Novo: …`) para a IA escrever um acompanhamento de continuidade.
 - **↩ Desfazer / Ctrl+Z**: volta ao rascunho original.
 - **Tom** (técnico ou para o usuário) e **tamanho** (detalhado ou curto), com a escolha salva.
@@ -113,7 +113,11 @@ O que antes levava de 30 a 60 minutos de digitação passa a levar poucos minuto
 - **Chamados que você removeu**: seção própria, ignorada ao gerar e publicar, com **↩ Restaurar**.
 - **Rascunhos persistentes**: nada se perde ao fechar o painel ou a página.
 
-### Robustez
+### Desempenho e robustez
+- **Streaming:** o texto aparece palavra por palavra, sem esperar a resposta inteira.
+- **Pré-carregamento:** ao abrir o GLPI, o modelo é carregado em segundo plano e as regras e exemplos ficam no cache da IA; cada clique processa só a parte que muda.
+- **Pedido enxuto:** cerca de 1.000 tokens por pedido, com descrição e histórico limitados e tamanho de resposta controlado.
+- **Limite inteligente de tempo:** só cancela se a IA demorar a começar ou parar de escrever no meio, nunca por um tempo total fixo.
 - Confere se cada acompanhamento entrou de fato no chamado depois de publicar.
 - Escolhe automaticamente o modelo instalado e passa para um menor se o atual não couber na memória.
 - Não usa a API do GLPI: trabalha com a sessão e as permissões do próprio técnico.
@@ -248,8 +252,10 @@ As opções ficam no bloco `CONFIG`, no início de [`src/glpi-ai-assistant.user.
 | `tamanhoPadrao` | `detalhado` | `detalhado` ou `curto` |
 | `usarDescricao` | `true` | Envia título e descrição do chamado como contexto |
 | `somenteTimeline` | `true` | Botão só nos editores de acompanhamento, tarefa e solução |
-| `timeoutMs` | `120000` | Tempo máximo por resposta (ms) |
-| `manterCarregado` | `15m` | Tempo que o modelo fica na memória após o uso |
+| `timeoutMs` | `90000` | Tempo máximo para a IA **começar** a responder (ms) |
+| `inatividadeMs` | `45000` | Depois que começou, cancela só se a IA ficar este tempo sem escrever (ms) |
+| `manterCarregado` | `60m` | Tempo que o modelo fica na memória após o uso |
+| `preaquecer` | `true` | Carrega o modelo em segundo plano ao abrir o GLPI |
 | `painelLote` | `true` | Mostra o botão 📋 Lote IA |
 | `privadoPadraoLote` | `false` | Acompanhamentos do lote nascem privados |
 
@@ -285,7 +291,8 @@ Para adaptar o estilo à sua equipe, troque os pares de `EXEMPLOS` por acompanha
 | "Não consegui falar com o Ollama" | Abra `http://localhost:11434`; deve aparecer `Ollama is running`. Se não, abra o Ollama pelo menu Iniciar |
 | "O Ollama recusou o GLPI" | Configure `OLLAMA_ORIGINS` com o endereço do GLPI e reinicie o Ollama |
 | Erro 500 / falta de memória | Use o `gemma3:4b`: `ollama rm gemma3:12b` e feche programas pesados |
-| "Tempo esgotado" | A primeira geração do dia é mais lenta; feche programas pesados e tente de novo |
+| Demora para reescrever | Veja a velocidade real com `ollama run gemma3:4b --verbose "teste"` (linha *eval rate*). Abaixo de ~5 tokens/s, feche programas pesados ou use o `gemma3:1b` |
+| "A IA demorou mais de 90 s para começar" | O modelo estava sendo carregado ou o PC está sem memória livre; tente de novo em seguida |
 | Navegador pergunta sobre "rede local" | Clique em **Permitir** (é o GLPI acessando a IA do seu computador) |
 
 Diagnóstico avançado:

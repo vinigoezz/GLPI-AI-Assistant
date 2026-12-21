@@ -1,6 +1,6 @@
 {
   "name": "glpi-ai-assistant",
-  "version": "3.13.0",
+  "version": "3.14.0",
   "description": "Assistente de IA local (Ollama) para escrever acompanhamentos de chamados no GLPI, via userscript do Tampermonkey.",
   "private": true,
   "scripts": {

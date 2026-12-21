@@ -1,7 +1,7 @@
 const { JSDOM } = require('jsdom'); const fs = require('fs'); const assert = require('assert');
 const script = fs.readFileSync(require('path').join(__dirname, '..', 'src', 'glpi-ai-assistant.user.js'), 'utf8');
 const dom = new JSDOM(`<html><body></body></html>`, { runScripts: 'outside-only', url: 'https://glpi.suaempresa.com.br/front/central.php' });
-const w = dom.window; w.CFG_GLPI = { root_doc: '' };
+const w = dom.window; w.localStorage.setItem('glpi-melhorar:aquecido', String(Date.now())); w.CFG_GLPI = { root_doc: '' };
 let fila = [['101', 'Mouse'], ['102', 'Teclado']];
 w.fetch = async (url) => {
   const u = new URL(url, 'https://glpi.suaempresa.com.br');

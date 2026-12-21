@@ -4,7 +4,7 @@ const dom = new JSDOM(`<html><head><title>Chamado (#1)</title></head><body>
 <form action="/front/itilfollowup.form.php"><textarea id="fu"></textarea><div id="c-fu"></div></form>
 <form action="/front/ticket.form.php"><textarea id="desc"></textarea><div id="c-desc"></div></form></body></html>`,
  { runScripts: 'outside-only', url: 'https://glpi.suaempresa.com.br/front/ticket.form.php?id=1' });
-const w = dom.window;
+const w = dom.window; w.localStorage.setItem('glpi-melhorar:aquecido', String(Date.now()));
 const mk = (id) => { const ed = { id, initialized: true, html: '<p>troquei fonte pc, ligou</p>', hist: [],
   getElement: () => w.document.getElementById(id), getContainer: () => w.document.getElementById('c-' + id),
   getContent: () => ed.html.replace(/<[^>]+>/g, ''), setContent: (h) => { ed.html = h; }, focus() {}, on() {},
@@ -26,9 +26,9 @@ setTimeout(async () => {
   const bts = [...barra.querySelectorAll('button')]; const btn = bts[0]; const desf = bts.find(b => b.textContent.includes('Desfazer')); const st = barra.querySelector('span');
   btn.click(); await new Promise(r => setTimeout(r, 30));
   assert.strictEqual(req.url, 'http://localhost:11434/api/chat');
-  assert.strictEqual(req.body.model, 'gemma3:4b'); assert.strictEqual(req.body.stream, false);
-  assert.strictEqual(req.body.messages.length, 8); assert.ok(req.body.messages[0].content.includes('acompanhamento'));
-  assert.strictEqual(req.body.messages[7].content, 'Rascunho do técnico: troquei fonte pc, ligou'); assert.ok(req.body.messages[0].content.includes('Ações realizadas'), 'detalhado é o padrão');
+  assert.strictEqual(req.body.model, 'gemma3:4b'); assert.strictEqual(req.body.stream, true); assert.strictEqual(req.body.options.num_ctx, 4096); assert.strictEqual(req.body.keep_alive, '60m');
+  assert.strictEqual(req.body.messages.length, 6); assert.ok(req.body.messages[0].content.includes('acompanhamento'));
+  assert.strictEqual(req.body.messages[5].content, 'Rascunho do técnico: troquei fonte pc, ligou'); assert.ok(req.body.messages[0].content.includes('Ações realizadas'), 'detalhado é o padrão');
   console.log('html:', eds[0].html);
   assert.strictEqual(eds[0].html, '<p>Realizada a troca da fonte do computador, que voltou a ligar.</p>');
   desf.click(); assert.ok(eds[0].html.includes('troquei'));

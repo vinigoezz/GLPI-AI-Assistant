@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GLPI AI Assistant – acompanhamentos com IA local (Ollama)
 // @namespace    https://github.com/vinigoezz/GLPI-AI-Assistant
-// @version      3.13.0
+// @version      3.14.0
 // @license      MIT
 // @description  Botão "✨ Melhorar texto" em cada chamado + painel "📋 Lote IA" para atualizar vários chamados de uma vez. IA roda no seu PC (Ollama). Não usa a API do GLPI.
 // @author       vinigoezz
@@ -25,28 +25,24 @@
     tamanhoPadrao: 'detalhado', // 'detalhado' (6 a 12 linhas, com seções) ou 'curto' (2 a 5 frases)
     usarDescricao: true,       // envia título + descrição do chamado como contexto para a IA
     somenteTimeline: true,     // true = botão só em acompanhamento/tarefa/solução; false = qualquer editor
-    timeoutMs: 120000,         // a IA local é mais lenta, principalmente no 1º uso do dia
-    manterCarregado: '15m',    // tempo que o modelo fica na memória depois do uso (menos = libera RAM mais cedo)
+    timeoutMs: 90000,          // tempo máximo esperando a IA COMEÇAR a responder (carregar + ler o pedido)
+    inatividadeMs: 45000,      // depois que começou: desiste só se a IA ficar este tempo sem escrever nada
+    manterCarregado: '60m',    // tempo que o modelo fica na memória depois do último uso
+    preaquecer: true,          // ao abrir o GLPI, já carrega a IA na memória em segundo plano
     painelLote: true,          // mostra o botão flutuante "📋 Lote IA"
     privadoPadraoLote: false,  // acompanhamentos do lote nascem privados?
   };
   // ==================================================
 
-  const SYSTEM_PROMPT = `Você redige atualizações de chamados de suporte técnico de TI no GLPI, em português do Brasil.
-Você recebe o título e a descrição do chamado (escritos pelo usuário) e um rascunho rápido do técnico. Devolve o texto final, pronto para salvar no chamado.
-
-Regras obrigatórias:
-1. Ações, resultados, causas e pendências vêm SOMENTE do rascunho do técnico (e do acompanhamento anterior, quando houver). NUNCA invente ações, testes, diagnósticos, prazos ou resultados que não estejam neles.
-2. O título e a descrição servem apenas para contextualizar o que foi solicitado (equipamento, sistema, patrimônio, local).
-3. Não cite nomes de pessoas, telefones, e-mails nem assinaturas que apareçam na descrição.
-4. Mantenha exatamente termos técnicos, nomes de sistemas, modelos de equipamento, códigos de erro, IPs e números de patrimônio.
-5. Corrija ortografia e gramática. Expanda abreviações ("usu" = usuário, "note" = notebook, "vc" = você, "pq" = porque).
-6. Descreva cada ação do rascunho de forma clara e completa, em linguagem profissional. Você pode explicar a finalidade de uma ação, mas não acrescente ações novas.
-7. Se uma seção não tiver informação no rascunho, simplesmente omita a seção.
-8. Responda SOMENTE com o texto final. Sem título geral, sem comentários, sem aspas, sem markdown, sem negrito.
-9. Quando houver "Acompanhamento anterior", ele é histórico já registrado no chamado: escreva um acompanhamento de CONTINUIDADE. Pode citar brevemente o que já foi feito ("conforme registrado anteriormente"), mas o foco são as novidades do rascunho. Só trate uma pendência anterior como resolvida se o rascunho disser isso.
-10. Se não houver novidades no rascunho, reescreva o acompanhamento anterior de forma completa, no formato pedido, sem acrescentar fatos.
-11. Um acompanhamento registra o ANDAMENTO do chamado, não o encerramento. Nunca diga que o problema foi resolvido, solucionado ou concluído, a menos que o rascunho diga isso explicitamente. Não use a seção "Resultado".`;
+  // Prompt enxuto: cada palavra aqui é lida pela IA em TODO pedido (impacta direto a velocidade).
+  const SYSTEM_PROMPT = `Você redige atualizações de chamados de TI no GLPI, em português do Brasil, a partir do rascunho rápido do técnico. Devolva só o texto final.
+Regras:
+1. Ações, resultados e pendências vêm SOMENTE do rascunho (e do acompanhamento anterior, se houver). Nunca invente fatos, testes, prazos ou resultados.
+2. Título e descrição só dão contexto (equipamento, sistema, local). Não cite nomes, telefones, e-mails nem assinaturas.
+3. Mantenha termos técnicos, modelos, códigos de erro, IPs e patrimônios. Corrija o português e expanda abreviações (usu = usuário, note = notebook, vc = você).
+4. Omita a seção que não tiver informação. Sem título, comentários, aspas ou markdown.
+5. Com "Acompanhamento anterior", escreva a CONTINUIDADE com foco nas novidades; sem novidades, reescreva o anterior de forma completa.
+6. Acompanhamento registra o ANDAMENTO: nunca diga resolvido, solucionado ou concluído se o rascunho não disser. Não use a seção "Resultado".`;
 
   const TONS = {
     tecnico: 'Público: equipe técnica (registro interno). Linguagem técnica, objetiva e impessoal.',
@@ -55,18 +51,16 @@ Regras obrigatórias:
 
   const TAMANHOS = {
     detalhado: {
-      tecnico: `Formato: registro técnico completo, de 6 a 12 linhas, com estas seções (omita a que não tiver informação):
-Solicitação: resumo do que foi pedido ou relatado, usando o título e a descrição.
-Ações realizadas: (linha sozinha) seguida de uma lista com "- " para cada ação do rascunho.
-Andamento/Pendências: em que pé o chamado está agora e o que ainda está pendente (aguardando usuário, peça, terceiro, aprovação...).
-Próximos passos: o que será feito a seguir e o que se espera do usuário ou de terceiros.`,
-      usuario: `Formato: mensagem cordial para o usuário, de 5 a 10 linhas, em parágrafos curtos separados por linha em branco:
-cumprimento curto; o que foi solicitado; o que já foi feito; em que pé está o atendimento e o que ainda está pendente; o que o usuário precisa fazer (se houver); fechamento cordial ("Permanecemos à disposição.").
-Linguagem simples, sem jargão técnico desnecessário, falando diretamente com o usuário ("você").`,
+      tecnico: `Formato (6 a 12 linhas, nesta ordem):
+Solicitação: o que foi pedido.
+Ações realizadas: (linha sozinha) e uma lista "- " com cada ação do rascunho.
+Andamento/Pendências: situação atual e o que falta.
+Próximos passos: o que será feito a seguir.`,
+      usuario: 'Formato: mensagem cordial ao usuário, 5 a 10 linhas em parágrafos curtos: cumprimento; o que foi pedido; o que foi feito; o que está pendente; o que ele precisa fazer (se houver); "Permanecemos à disposição." Sem jargão, falando com "você".',
     },
     curto: {
-      tecnico: 'Formato: de 2 a 5 frases objetivas, voz impessoal ("Realizado...", "Verificado...", "Solicitado ao usuário..."). Ordem: o que foi feito, andamento/pendências, próximos passos. Não diga que foi resolvido, a menos que o rascunho diga.',
-      usuario: 'Formato: de 2 a 5 frases cordiais e simples, falando diretamente com o usuário. Deixe claro o que se espera dele, se houver.',
+      tecnico: 'Formato: 2 a 5 frases objetivas, voz impessoal ("Realizado...", "Verificado..."): o que foi feito, pendências, próximos passos.',
+      usuario: 'Formato: 2 a 5 frases cordiais e simples, falando com o usuário. Deixe claro o que se espera dele, se houver.',
     },
   };
 
@@ -84,9 +78,6 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
         ['Desconexão frequente do e-mail', 'Meu e-mail desconecta toda hora e estou perdendo ligações e compromissos da agenda.',
           'recebi os adaptadores de rede, falta instalar no note da usuaria, vou agendar com ela',
           'Solicitação: desconexões frequentes do e-mail, com impacto em ligações e compromissos da agenda.\n\nAções realizadas:\n- Recebidos os adaptadores de rede para o equipamento da usuária.\n\nAndamento/Pendências: pendente a instalação dos adaptadores de rede no notebook da usuária.\n\nPróximos passos: agendar com a usuária a instalação dos adaptadores.'],
-        ['Acesso a impressora', 'Solicito acesso à impressora da filial pelo meu notebook. Patrimônio 2688. Impressora: HP LaserJet Pro MFP M127-M128.',
-          'instalei driver da hp m127 no note 2688, mapeei a impressora, pagina de teste ok, aguardando usuario confirmar',
-          'Solicitação: acesso à impressora HP LaserJet Pro MFP M127-M128 da filial a partir do notebook patrimônio 2688.\n\nAções realizadas:\n- Instalado o driver da impressora HP LaserJet Pro MFP M127 no notebook patrimônio 2688.\n- Realizado o mapeamento da impressora no equipamento.\n- Impressa uma página de teste, com sucesso.\n\nAndamento/Pendências: impressora configurada no notebook; aguardando a confirmação do usuário de que consegue imprimir normalmente.'],
         ['Notebook provisório', 'Solicito notebook provisório para colaboradora em trabalho remoto durante dezembro.',
           'Anterior: Equipamento repassado. Pendente assinatura do termo.\nNovo: termo assinado hoje, pode encerrar',
           'Solicitação: notebook provisório para trabalho remoto durante dezembro.\n\nAções realizadas:\n- Equipamento repassado à colaboradora, conforme registrado no acompanhamento anterior.\n- Recebido o termo de uso assinado.\n\nAndamento/Pendências: entrega concluída e termo de responsabilidade assinado; não há pendências.\n\nPróximos passos: chamado apto para encerramento.'],
@@ -95,9 +86,6 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
         ['Problema ao conectar com a VPN', 'Não consigo conectar na VPN desde ontem, aparece erro de certificado.',
           'resetei certificado da vpn, conectou, pedi pra testar amanha cedo',
           'Olá!\n\nRecebemos o seu chamado sobre a dificuldade de conexão com a VPN e já realizamos o atendimento.\n\nRedefinimos o certificado de acesso vinculado ao seu usuário e, após o procedimento, a conexão com a VPN voltou a funcionar normalmente.\n\nPedimos, por gentileza, que você teste o acesso amanhã no início do expediente. Caso encontre qualquer dificuldade, é só responder a este chamado.\n\nPermanecemos à disposição.'],
-        ['Erro ao abrir o sistema', 'Quando abro o sistema aparece uma mensagem de erro e ele fecha.',
-          'aguardando usu enviar print do erro',
-          'Olá!\n\nEstamos analisando o seu chamado sobre o erro ao abrir o sistema.\n\nPara darmos continuidade ao atendimento, precisamos que você nos envie um print (captura de tela) da mensagem de erro que aparece antes de o sistema fechar.\n\nAssim que recebermos a imagem, seguiremos com a análise e retornaremos com os próximos passos.\n\nPermanecemos à disposição.'],
         ['Notebook provisório', 'Solicito notebook provisório para colaboradora em trabalho remoto durante dezembro.',
           'Anterior: Equipamento repassado. Pendente assinatura do termo.\nNovo: termo assinado hoje, pode encerrar',
           'Olá!\n\nDando continuidade ao seu chamado sobre o notebook provisório: o equipamento já havia sido entregue e agora recebemos o termo de uso assinado.\n\nCom isso, a entrega está concluída e o chamado será encerrado.\n\nSe precisar de algo durante o uso do notebook, é só abrir um novo chamado.\n\nPermanecemos à disposição.'],
@@ -211,7 +199,7 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
     const bloco = doc.querySelector('.ITILContent');
     return {
       titulo: textoDe(bloco && bloco.querySelector('.card-title')).slice(0, 200),
-      descricao: textoDe(bloco && bloco.querySelector('.rich_text_container')).slice(0, 1500),
+      descricao: textoDe(bloco && bloco.querySelector('.rich_text_container')).slice(0, 600),  // limite = velocidade
     };
   }
 
@@ -224,7 +212,7 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
     });
     if (!melhor) return '';
     const conteudo = melhor.item.querySelector('.read-only-content') || melhor.item.querySelector('.timeline-content');
-    return textoDe(conteudo).slice(0, 1500);
+    return textoDe(conteudo).slice(0, 800);
   }
 
   // Igual ao ultimoAcompanhamento, mas mantém parágrafos e listas (para repetir o texto sem IA).
@@ -309,7 +297,10 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
 
   const ERRO_INTERROMPIDO = 'Geração interrompida.';
 
-  async function chamarOllama(rascunho, tom, tipo, ctx, tamanho, tentativa, sinal) {
+  const NUM_CTX = 4096; // precisa ser igual em todos os pedidos, senão o Ollama recarrega o modelo
+
+  // Pede o texto à IA com streaming: onParcial(texto) é chamado enquanto ela escreve.
+  async function chamarOllama(rascunho, tom, tipo, ctx, tamanho, tentativa, sinal, onParcial) {
     tentativa = tentativa || 0;
     if (sinal && sinal.aborted) throw new Error(ERRO_INTERROMPIDO);
     // monta o pedido fora do try: um erro aqui não pode ser confundido com falha de conexão
@@ -317,14 +308,23 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
     const corpo = JSON.stringify({
       model: modelo,
       messages: montarMensagens(rascunho, tom, tipo, ctx, tamanho),
-      stream: false,
+      stream: true,
       keep_alive: CONFIG.manterCarregado,
-      options: { temperature: 0.3, num_predict: 700 },
+      options: { temperature: 0.3, num_predict: tamanho === 'curto' ? 200 : 450, num_ctx: NUM_CTX },
     });
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), CONFIG.timeoutMs);
-    const aoParar = () => ctrl.abort();
+    let motivo = '';
+    let timer = setTimeout(() => { motivo = 'inicio'; ctrl.abort(); }, CONFIG.timeoutMs);
+    const vigiar = () => { clearTimeout(timer); timer = setTimeout(() => { motivo = 'parou'; ctrl.abort(); }, CONFIG.inatividadeMs); };
+    const aoParar = () => { motivo = 'usuario'; ctrl.abort(); };
     if (sinal) sinal.addEventListener('abort', aoParar);
+    const encerrar = () => { clearTimeout(timer); if (sinal) sinal.removeEventListener('abort', aoParar); };
+    const erroDeAbort = () => {
+      if (sinal && sinal.aborted) return new Error(ERRO_INTERROMPIDO);
+      if (motivo === 'parou') return new Error('A IA parou de responder no meio do texto. Tente de novo.');
+      return new Error('A IA demorou mais de ' + Math.round(CONFIG.timeoutMs / 1000) + ' s para começar a responder. Feche programas pesados e tente de novo.');
+    };
+
     let resp;
     try {
       resp = await fetch(CONFIG.ollamaUrl.replace(/\/$/, '') + '/api/chat', {
@@ -334,31 +334,99 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
         signal: ctrl.signal,
       });
     } catch (e) {
-      clearTimeout(timer);
-      if (sinal) sinal.removeEventListener('abort', aoParar);
-      if (sinal && sinal.aborted) throw new Error(ERRO_INTERROMPIDO);
-      if (e.name === 'AbortError') throw new Error('Tempo esgotado. Tente novamente.');
+      encerrar();
+      if (e.name === 'AbortError') throw erroDeAbort();
       throw new Error(ERRO_CONEXAO);
     }
-    clearTimeout(timer);
-    let dados;
-    try { dados = await resp.json(); } catch { dados = {}; }
-    if (sinal) sinal.removeEventListener('abort', aoParar);
-    if (sinal && sinal.aborted) throw new Error(ERRO_INTERROMPIDO);
-    if (resp.status === 403) throw new Error('O Ollama recusou o GLPI: configure OLLAMA_ORIGINS e reinicie o Ollama.');
-    if (resp.status === 404) { modeloEscolhido = null; throw new Error('Modelo "' + modelo + '" não instalado. Rode: ollama pull ' + modelo); }
-    if (resp.status === 500 && CONFIG.modelo === 'auto' && tentativa < 3) {
-      // o modelo não carregou (quase sempre falta de memória): marca e tenta o próximo menor
-      LOG('modelo', modelo, 'falhou ao carregar:', dados.error || 'HTTP 500', '→ tentando um modelo menor');
-      marcarFalho(modelo);
-      modeloEscolhido = null;
-      return chamarOllama(rascunho, tom, tipo, ctx, tamanho, tentativa + 1, sinal);
+
+    if (!resp.ok) {
+      encerrar();
+      let dados;
+      try { dados = await resp.json(); } catch { dados = {}; }
+      if (sinal && sinal.aborted) throw new Error(ERRO_INTERROMPIDO);
+      if (resp.status === 403) throw new Error('O Ollama recusou o GLPI: configure OLLAMA_ORIGINS e reinicie o Ollama.');
+      if (resp.status === 404) { modeloEscolhido = null; throw new Error('Modelo "' + modelo + '" não instalado. Rode: ollama pull ' + modelo); }
+      if (resp.status === 500 && CONFIG.modelo === 'auto' && tentativa < 3) {
+        // o modelo não carregou (quase sempre falta de memória): marca e tenta o próximo menor
+        LOG('modelo', modelo, 'falhou ao carregar:', dados.error || 'HTTP 500', '→ tentando um modelo menor');
+        marcarFalho(modelo);
+        modeloEscolhido = null;
+        return chamarOllama(rascunho, tom, tipo, ctx, tamanho, tentativa + 1, sinal, onParcial);
+      }
+      if (resp.status === 500) throw new Error('O modelo "' + modelo + '" não conseguiu responder (provável falta de memória). Feche programas pesados ou use um modelo menor. Detalhe: ' + (dados.error || 'HTTP 500'));
+      throw new Error(dados.error || 'HTTP ' + resp.status);
     }
-    if (resp.status === 500) throw new Error('O modelo "' + modelo + '" não conseguiu responder (provável falta de memória). Feche programas pesados ou use um modelo menor. Detalhe: ' + (dados.error || 'HTTP 500'));
-    if (!resp.ok) throw new Error(dados.error || 'HTTP ' + resp.status);
-    const texto = limparResposta((dados.message && dados.message.content) || '');
+
+    let bruto = '';
+    try {
+      if (resp.body && typeof resp.body.getReader === 'function') {
+        // streaming: uma linha JSON por pedaço de texto
+        const leitor = resp.body.getReader();
+        const decod = new TextDecoder();
+        let buffer = '';
+        const processar = (linha) => {
+          linha = linha.trim();
+          if (!linha) return;
+          let j;
+          try { j = JSON.parse(linha); } catch { return; }
+          if (j.error) throw new Error(j.error);
+          if (j.message && j.message.content) {
+            bruto += j.message.content;
+            if (onParcial) { try { onParcial(limparResposta(bruto)); } catch (e) { LOG('prévia falhou', e); } }
+          }
+        };
+        for (;;) {
+          const { value, done } = await leitor.read();
+          if (done) break;
+          vigiar();
+          buffer += decod.decode(value, { stream: true });
+          let i;
+          while ((i = buffer.indexOf('\n')) >= 0) { processar(buffer.slice(0, i)); buffer = buffer.slice(i + 1); }
+        }
+        processar(buffer);
+      } else {
+        // sem streaming (compatibilidade)
+        const dados = await resp.json();
+        bruto = (dados.message && dados.message.content) || '';
+      }
+    } catch (e) {
+      encerrar();
+      if (e.name === 'AbortError') throw erroDeAbort();
+      throw e;
+    }
+    encerrar();
+    if (sinal && sinal.aborted) throw new Error(ERRO_INTERROMPIDO);
+    const texto = limparResposta(bruto);
     if (!texto) throw new Error('A IA devolveu uma resposta vazia.');
     return texto;
+  }
+
+  // Pré-carrega o modelo e já deixa as regras/exemplos lidos (cache), para o 1º clique ser rápido.
+  const CHAVE_AQUEC = 'glpi-melhorar:aquecido';
+  async function preaquecer() {
+    if (!CONFIG.preaquecer) return;
+    const ultimo = parseInt(lerLS(CHAVE_AQUEC, '0'), 10) || 0;
+    if (Date.now() - ultimo < 10 * 60 * 1000) return; // no máximo a cada 10 min
+    gravarLS(CHAVE_AQUEC, String(Date.now()));
+    try {
+      const modelo = await modeloAtivo();
+      const tom = lerLS(CHAVE_TOM, CONFIG.tomPadrao);
+      const tam = lerLS(CHAVE_TAM, CONFIG.tamanhoPadrao);
+      await fetch(CONFIG.ollamaUrl.replace(/\/$/, '') + '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: modelo,
+          messages: montarMensagens('ok', tom, 'acompanhamento', {}, tam),
+          stream: false,
+          keep_alive: CONFIG.manterCarregado,
+          options: { temperature: 0.3, num_predict: 1, num_ctx: NUM_CTX },
+        }),
+      });
+      LOG('IA pré-carregada em segundo plano:', modelo);
+    } catch (e) {
+      LOG('pré-carregamento ignorado:', e.message);
+    }
   }
 
   function escapar(s) {
@@ -428,26 +496,41 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
   }
 
   async function melhorar(editor, ui) {
-    if (ui.ocupado) return;
+    if (ui.ocupado) { if (ui.ctrl) ui.ctrl.abort(); return; } // 2º clique = parar
     const rascunho = editor.getContent({ format: 'text' }).trim();
     if (!rascunho) { setStatus(ui.status, 'Escreva um rascunho rápido primeiro.', 'aviso'); return; }
 
+    const original = editor.getContent();
     ui.ocupado = true;
-    ui.botao.disabled = true;
-    ui.botao.textContent = '⏳ Reescrevendo…';
-    setStatus(ui.status, 'A IA local pode levar alguns segundos.');
+    ui.ctrl = new AbortController();
+    ui.botao.textContent = '⏹ Parar';
+    ui.botao.title = 'Interromper a IA e manter o seu rascunho';
+    const inicio = Date.now();
+    let escrevendo = false;
+    const segundos = () => Math.round((Date.now() - inicio) / 1000) + ' s';
+    const relogio = setInterval(() => {
+      setStatus(ui.status, (escrevendo ? '✍ Escrevendo… ' : '⏳ IA lendo o chamado… ') + segundos());
+    }, 1000);
+    setStatus(ui.status, '⏳ IA lendo o chamado… 0 s');
     try {
-      const texto = await chamarOllama(rascunho, ui.tom.value, ui.tipo, extrairContexto(document), ui.tam.value);
+      const texto = await chamarOllama(rascunho, ui.tom.value, ui.tipo, extrairContexto(document), ui.tam.value, 0, ui.ctrl.signal,
+        (parcial) => { escrevendo = true; editor.setContent(textoParaHtml(parcial)); });
+      editor.setContent(original);
       editor.undoManager.transact(() => editor.setContent(textoParaHtml(texto))); // Ctrl+Z volta ao rascunho
       editor.focus();
       ui.desfazer.style.display = '';
-      setStatus(ui.status, 'Pronto! Revise antes de salvar.', 'ok');
+      setStatus(ui.status, 'Pronto em ' + segundos() + '! Revise antes de salvar.', 'ok');
     } catch (e) {
-      setStatus(ui.status, 'Erro: ' + e.message, 'erro');
+      editor.setContent(original); // nunca deixa texto pela metade
+      if (e.message === ERRO_INTERROMPIDO) setStatus(ui.status, 'Interrompido. Seu rascunho foi mantido.', 'aviso');
+      else setStatus(ui.status, 'Erro: ' + e.message, 'erro');
     } finally {
+      clearInterval(relogio);
       ui.ocupado = false;
+      ui.ctrl = null;
       ui.botao.disabled = false;
       ui.botao.textContent = '✨ Melhorar texto';
+      ui.botao.title = 'Reescreve o rascunho com IA local (Ctrl+Shift+M)';
     }
   }
 
@@ -798,6 +881,7 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
     document.body.appendChild(painel);
     renderizar();
     sincronizarFila(true);
+    preaquecer();
   }
 
   function fecharPainel() { if (painel) painel.style.display = 'none'; desarmarPublicar(); desarmarLimpar(); }
@@ -1034,7 +1118,18 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
       }
       if (sinal && sinal.aborted) throw new Error(ERRO_INTERROMPIDO);
       const usado = l.rascunho.trim();
-      l.resultado = await chamarOllama(usado, refs.tom.value, 'acompanhamento', ctx, refs.tam.value, 0, sinal);
+      const inicio = Date.now();
+      let escrevendo = false;
+      const relogio = setInterval(() => setStatus(l._ui.status, (escrevendo ? '✍ escrevendo… ' : '⏳ lendo… ') + Math.round((Date.now() - inicio) / 1000) + ' s'), 1000);
+      try {
+        l.resultado = await chamarOllama(usado, refs.tom.value, 'acompanhamento', ctx, refs.tam.value, 0, sinal,
+          (parcial) => { escrevendo = true; l._ui.resultado.value = parcial; });
+      } catch (e) {
+        l._ui.resultado.value = l.resultado || ''; // volta ao texto anterior
+        throw e;
+      } finally {
+        clearInterval(relogio);
+      }
       l.rascunhoGerado = usado;
       l._ui.resultado.value = l.resultado;
       l.publicar = true;
@@ -1266,6 +1361,8 @@ Linguagem simples, sem jargão técnico desnecessário, falando diretamente com 
   }
 
   // ================= início =================
+
+  setTimeout(preaquecer, 1500);
 
   if (CONFIG.painelLote && document.body) {
     injetarEstilo();

@@ -7,7 +7,7 @@ const timeline = `
   <div id="TicketTask_99" class="timeline-item ITILTask" data-items-id="99"><div class="read-only-content"><p>Tarefa não deve entrar.</p></div></div>
   <div id="new-ITILFollowup-block" class="timeline-item mb-3 ITILFollowup collapse"><form action="/front/itilfollowup.form.php"><textarea id="fu"></textarea><div id="c-fu"></div></form></div>`;
 const dom = new JSDOM(`<html><head><title>Chamado</title></head><body>${timeline}</body></html>`, { runScripts: 'outside-only', url: 'https://glpi.suaempresa.com.br/front/ticket.form.php?id=7' });
-const w = dom.window; w.CFG_GLPI = { root_doc: '' };
+const w = dom.window; w.localStorage.setItem('glpi-melhorar:aquecido', String(Date.now())); w.CFG_GLPI = { root_doc: '' };
 const ed = { id: 'fu', initialized: true, html: '', hist: [],
   getElement: () => w.document.getElementById('fu'), getContainer: () => w.document.getElementById('c-fu'),
   getContent: (o) => ed.html.replace(/<\/p><p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&'), setContent: (h) => { ed.html = h; },

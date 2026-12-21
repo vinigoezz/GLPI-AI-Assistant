@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes do projeto.
 
+## [3.14.0]
+### Melhorado
+- **Velocidade:** respostas em streaming (o texto aparece enquanto a IA escreve), pedido ~46% menor (regras condensadas, 2 exemplos, descrição limitada), tamanho de resposta limitado e pré-carregamento do modelo e do cache ao abrir o GLPI.
+- O limite fixo de 120 s foi trocado por um limite para a IA começar (90 s) e outro de inatividade (45 s), o que elimina as reescritas que "não voltavam".
+### Adicionado
+- **⏹ Parar** no botão do editor, com contador de segundos durante a geração.
+
 ## [3.13.0]
 ### Adicionado
 - **🧹 Limpar** por chamado e **🧹 Limpar todos** (com confirmação) para apagar rascunhos e textos finais do painel em lote.

@@ -2,7 +2,7 @@ const { JSDOM } = require('jsdom'); const fs = require('fs'); const assert = req
 const script = fs.readFileSync(require('path').join(__dirname, '..', 'src', 'glpi-ai-assistant.user.js'), 'utf8');
 const dom = new JSDOM(`<html><head><title>Chamados - GLPI</title></head><body><p>home</p></body></html>`,
   { runScripts: 'outside-only', url: 'https://glpi.suaempresa.com.br/front/central.php' });
-const w = dom.window;
+const w = dom.window; w.localStorage.setItem('glpi-melhorar:aquecido', String(Date.now()));
 w.CFG_GLPI = { root_doc: '' };
 let ultimoPrompt = ''; let lento = true; let chamadasIA = 0; let abortadas = 0; const tokens = new Set(); let tk = 0; const timeline = { 101: [], 102: [] }; const posts = [];
 const novoToken = () => { const t = 'tok' + (++tk); tokens.add(t); return t; };

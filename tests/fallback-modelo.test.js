@@ -1,7 +1,7 @@
 const { JSDOM } = require('jsdom'); const fs = require('fs'); const assert = require('assert');
 const script = fs.readFileSync(require('path').join(__dirname, '..', 'src', 'glpi-ai-assistant.user.js'), 'utf8');
 const dom = new JSDOM(`<form action="/front/itilfollowup.form.php"><textarea id="fu"></textarea><div id="c-fu"></div></form>`, { runScripts: 'outside-only', url: 'https://glpi.suaempresa.com.br/front/ticket.form.php?id=1' });
-const w = dom.window; const usados = [];
+const w = dom.window; w.localStorage.setItem('glpi-melhorar:aquecido', String(Date.now())); const usados = [];
 const ed = { id: 'fu', initialized: true, html: '', getElement: () => w.document.getElementById('fu'), getContainer: () => w.document.getElementById('c-fu'),
   getContent: () => 'troquei fonte', setContent(h) { ed.html = h; }, focus() {}, on() {}, undoManager: { transact(f) { f(); } } };
 w.tinymce = { get: () => [ed], on() {} };
